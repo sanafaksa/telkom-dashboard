@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import DotGlow from './DotGlow';
 import { SystemBanners } from './SystemStatusGate';
 import {
@@ -53,7 +54,11 @@ const initials = (name = '') =>
     .map((w) => w[0].toUpperCase())
     .join('') || 'U';
 
-function SidebarItem({ to, icon: Icon, children, hasSub, isOpen, onToggle, end, isActiveOverride, showPlus }) {
+// Pill aktif di sidebar meluncur antar item lewat layoutId. Id dibuat per instance Sidebar
+// (desktop & drawer mobile bisa tampil bersamaan), jadi tiap sidebar punya pill-nya sendiri.
+const SIDEBAR_PILL_SPRING = { type: 'spring', stiffness: 380, damping: 34 };
+
+function SidebarItem({ to, icon: Icon, children, hasSub, isOpen, onToggle, end, isActiveOverride, showPlus, pillId }) {
   return (
     <div>
       <NavLink
@@ -66,9 +71,9 @@ function SidebarItem({ to, icon: Icon, children, hasSub, isOpen, onToggle, end, 
         }}
         className={({ isActive }) => {
           const active = isActiveOverride !== undefined ? isActiveOverride : isActive;
-          return `group flex items-center justify-between rounded-full px-4 py-2.5 text-[13px] transition-all select-none ${active
-            ? 'bg-white text-[#06246A] shadow-sm font-semibold'
-            : 'text-white hover:bg-white/10 hover:text-white font-normal'
+          return `group relative flex items-center justify-between rounded-full px-4 py-2.5 text-[13px] transition-colors duration-200 select-none ${active
+            ? 'text-[#06246A] font-semibold'
+            : 'text-white hover:bg-slate-800/60 hover:text-white font-normal'
             }`;
         }}
       >
@@ -76,25 +81,35 @@ function SidebarItem({ to, icon: Icon, children, hasSub, isOpen, onToggle, end, 
           const active = isActiveOverride !== undefined ? isActiveOverride : isActive;
           return (
             <>
-              <div className="flex items-center gap-3">
-                {Icon && (
-                  <Icon
-                    size={17}
-                    strokeWidth={2}
-                    className={
-                      active
-                        ? 'text-[#06246A]'
-                        : 'text-white group-hover:text-white'
-                    }
-                  />
-                )}
-                <span>{children}</span>
-              </div>
-              {showPlus && (
-                <span className="text-white text-sm font-light leading-none">
-                  +
-                </span>
+              {active && (
+                <motion.span
+                  layoutId={`active-sidebar-pill-${pillId}`}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-white shadow-sm"
+                  transition={SIDEBAR_PILL_SPRING}
+                />
               )}
+              <span className="relative z-10 flex flex-1 items-center justify-between">
+                <span className="flex items-center gap-3">
+                  {Icon && (
+                    <Icon
+                      size={17}
+                      strokeWidth={2}
+                      className={
+                        active
+                          ? 'text-[#06246A]'
+                          : 'text-white group-hover:text-white'
+                      }
+                    />
+                  )}
+                  <span>{children}</span>
+                </span>
+                {showPlus && (
+                  <span className="text-white text-sm font-light leading-none">
+                    +
+                  </span>
+                )}
+              </span>
             </>
           );
         }}
@@ -107,6 +122,7 @@ function Sidebar({ close, onCollapse }) {
   const location = useLocation();
   const isKuadranRoute = location.pathname.startsWith('/kuadran');
   const [openKuadran, setOpenKuadran] = useState(false);
+  const pillId = useId();
   // Super Admin & Admin: logo gradient biru. Role lain: logo putih.
   const isTopRole = ['super_admin', 'admin'].includes(getUser()?.role);
 
@@ -186,6 +202,7 @@ function Sidebar({ close, onCollapse }) {
                     showPlus
                     isOpen={openKuadran}
                     isActiveOverride={isKuadranRoute}
+                    pillId={pillId}
                     onToggle={() => setOpenKuadran(!openKuadran)}
                   >
                     {item.label}
@@ -220,7 +237,7 @@ function Sidebar({ close, onCollapse }) {
                   )}
                 </div>
               ) : (
-                <SidebarItem key={item.to} to={item.to} icon={item.icon} end={item.end}>
+                <SidebarItem key={item.to} to={item.to} icon={item.icon} end={item.end} pillId={pillId}>
                   {item.label}
                 </SidebarItem>
               ),
@@ -816,7 +833,8 @@ export default function Layout({ children }) {
 
       <SystemBanners />
 
-      <main className="p-4 md:p-8 max-w-[1440px] mx-auto page-enter">{children}</main>
+      {/* Konten halaman dirender lewat AnimatedRoutes (App.jsx) agar transisi hanya terjadi di area ini. */}
+      <main className="p-4 md:p-8 max-w-[1440px] mx-auto">{children}</main>
     </div>
   );
 }

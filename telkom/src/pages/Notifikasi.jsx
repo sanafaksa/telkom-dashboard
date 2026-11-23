@@ -4,6 +4,7 @@ import { Bell, X } from 'lucide-react';
 import { getUser } from '../features/auth/auth';
 import { fetchSupportFromApi, SUPPORT_CHANGED_EVENT } from '../data/supportParser';
 import { buildNotifications, loadNotifState, saveNotifState } from '../lib/supportInsights';
+import { SlidingTabs, TabPanel } from '../components/AnimatedTabs';
 
 export default function Notifikasi() {
   const navigate = useNavigate();
@@ -95,24 +96,23 @@ export default function Notifikasi() {
         </div>
       </div>
 
-      <div className="flex gap-1.5">
-        {[
-          ['all', `Semua (${list.all.length})`],
-          ['unread', `Belum dibaca (${unreadCount})`]
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
-              tab === key ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SlidingTabs
+        layoutId="notif-filter-tab"
+        ariaLabel="Filter notifikasi"
+        className="gap-1.5"
+        items={[
+          { value: 'all', label: `Semua (${list.all.length})` },
+          { value: 'unread', label: `Belum dibaca (${unreadCount})` }
+        ]}
+        value={tab}
+        onChange={setTab}
+        buttonClassName="py-1.5"
+        activeClassName="text-white"
+        inactiveClassName="bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+        pillClassName="bg-slate-900"
+      />
 
+      <TabPanel tabKey={tab}>
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
         {!loaded ? (
           <p className="py-12 text-center text-xs text-slate-400">Memuat notifikasi…</p>
@@ -154,6 +154,7 @@ export default function Notifikasi() {
           </ul>
         )}
       </div>
+      </TabPanel>
     </div>
   );
 }

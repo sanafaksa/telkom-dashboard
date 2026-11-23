@@ -714,9 +714,19 @@ export async function fetchSupportResult() {
   }
 }
 
-export async function fetchSupportFromApi() {
-  const result = await fetchSupportResult();
-  return result.ok ? result.items : null;
+// Layout, Support, Notulensi, dan Dashboard memanggil endpoint yang sama hampir bersamaan saat
+// halaman dibuka. Panggilan yang sedang berjalan dibagi (satu request), bukan diulang.
+let inflightSupport = null;
+
+export function fetchSupportFromApi() {
+  if (!inflightSupport) {
+    inflightSupport = fetchSupportResult()
+      .then((result) => (result.ok ? result.items : null))
+      .finally(() => {
+        inflightSupport = null;
+      });
+  }
+  return inflightSupport;
 }
 
 /**

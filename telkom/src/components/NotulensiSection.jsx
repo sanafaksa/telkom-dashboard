@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { ModalShell } from './ModalShell';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { can } from '../features/auth/auth';
@@ -89,7 +90,7 @@ function groupByMeeting(items) {
  * focus (dari laporan MoM): { agenda?, status?, meetingId?, nonce }. Setiap nonce baru menerapkan fokusnya:
  * agenda & status menjadi filter, meetingId membuka popup notulensi tersebut.
  */
-export default function NotulensiSection({ focus = null }) {
+function NotulensiSectionImpl({ focus = null }) {
   const canManage = can('mom.manage');
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -149,6 +150,12 @@ export default function NotulensiSection({ focus = null }) {
   const pageItems = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const openGroup = groups.find((g) => g.key === openKey) ?? null;
+  // Modal tetap ter-mount selama animasi keluar, lalu dilepas (onExited).
+  const [shownGroup, setShownGroup] = useState(null);
+  useEffect(() => {
+    if (openGroup) setShownGroup(openGroup);
+  }, [openGroup]);
+  const modalGroup = openGroup ?? shownGroup;
 
   // Dibuka dari popup draft: notulensi yang punya draft belum disimpan langsung terbuka (sekali per navigasi)
   const location = useLocation();
@@ -173,7 +180,7 @@ export default function NotulensiSection({ focus = null }) {
   }, [location.key, loaded, groups, items]);
 
   return (
-    <section id="notulensi-section" className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs scroll-mt-24">
+    <section id="notulensi-section" className="min-h-[480px] bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs scroll-mt-24">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -309,10 +316,12 @@ export default function NotulensiSection({ focus = null }) {
         </>
       )}
 
-      {openGroup && (
+      {modalGroup && (
         <NotulensiDetailModal
-          key={openGroup.key}
-          group={openGroup}
+          key={modalGroup.key}
+          group={modalGroup}
+          open={!!openGroup}
+          onExited={() => setShownGroup(null)}
           canManage={canManage}
           onClose={() => setOpenKey(null)}
           onRemoved={() => setOpenKey(null)}
@@ -323,7 +332,7 @@ export default function NotulensiSection({ focus = null }) {
 }
 
 /** Popup detail notulensi: isi rapat, deadline bersama, dan daftar action plan yang bisa diedit satu per satu. */
-function NotulensiDetailModal({ group, canManage, onClose, onRemoved }) {
+function NotulensiDetailModal({ group, canManage, onClose, onRemoved, open = true, onExited }) {
   useBodyScrollLock(true);
   const meetingId = group.meetingId;
   const draft = useDraftForm(meetingDraftKey(meetingId), {
@@ -504,13 +513,13 @@ function NotulensiDetailModal({ group, canManage, onClose, onRemoved }) {
   const items = group.items;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
+    <ModalShell
+      open={open}
+      onClose={requestClose}
+      onExitComplete={onExited}
+      overlayClassName="bg-slate-900/60 backdrop-blur-sm"
+      boxClassName="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl"
     >
-      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-slate-100">
           <div className="flex items-start gap-3 min-w-0">
@@ -756,7 +765,9 @@ function NotulensiDetailModal({ group, canManage, onClose, onRemoved }) {
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }
+
+const NotulensiSection = memo(NotulensiSectionImpl);
+export default NotulensiSection;

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { can } from '../features/auth/auth';
 import {
@@ -59,7 +59,9 @@ import { UIC_TREE_VALUES } from '../data/uicTree';
 import { clearDraft, loadDraft, saveDraft, useOpenDraftIntent } from '../lib/draft';
 import { isSameValues } from '../lib/useDraftForm';
 import UnsavedChangesBar from '../components/UnsavedChangesBar';
+import SelectDropdown from '../components/SelectDropdown';
 import { createPortal } from "react-dom";
+import { ModalShell, useHeldValue } from "../components/ModalShell";
 import useBodyScrollLock from '../lib/useBodyScrollLock';
 
 // Pilihan filter UIC (urutan sesuai dropdown dashboard)
@@ -107,6 +109,8 @@ const draftKeyOf = (item) => `mom-action:${item.id ?? item.actionPlan}`;
 export default function Support() {
   // Hanya menyembunyikan tombol; endpoint tulis tetap dijaga permission mom.manage di backend.
   const canManage = can('mom.manage');
+  // true setelah fetch awal dari DB selesai (dipakai auto-scroll)
+  const [dataReady, setDataReady] = useState(false);
   // Action plans data state (loaded from LocalStorage or default CSV, then synced with MySQL)
   const [actionPlans, setActionPlans] = useState(() => {
     const loaded = loadSavedSupportData();
@@ -143,18 +147,31 @@ export default function Support() {
     setPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
+  // Scroll ke #id dari hash URL, dijalankan SETELAH data dari DB masuk (dataReady) dan
+  // SETELAH animasi masuk halaman selesai (~350 ms), supaya tinggi di atas target sudah stabil
+  // dan posisi tidak terdorong oleh layout shift.
   useEffect(() => {
     const id = location.hash.slice(1);
-    if (!id) return undefined;
-    const t = setTimeout(() => {
+    if (!id || !dataReady) return undefined;
+    let cancelled = false;
+    let raf;
+    let settleTimer;
+    const scroll = () => {
+      if (cancelled) return;
       const el = document.getElementById(id);
       if (!el) return;
-      el.style.scrollMarginTop = '96px';
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 150);
-    return () => clearTimeout(t);
+    };
+    raf = requestAnimationFrame(() => {
+      settleTimer = setTimeout(scroll, 420);
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(settleTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.key]);
+  }, [location.key, dataReady]);
 
   // Modals state
   const [showUpload, setShowUpload] = useState(false);
@@ -203,6 +220,8 @@ export default function Support() {
       if (active && Array.isArray(dbItems)) {
         setActionPlans(dbItems);
       }
+      // Data dari DB sudah masuk (atau gagal): auto-scroll boleh berjalan.
+      if (active) setDataReady(true);
     });
     return () => {
       active = false;
@@ -276,6 +295,8 @@ export default function Support() {
 
   // Ada perubahan yang belum disimpan ke database = tutup popup harus dikonfirmasi
   const detailDirty = !!detailItem && !isSameValues(editFormData, detailItem);
+  // Isi modal detail tetap terisi selama animasi tutup.
+  const shownDetail = useHeldValue(detailItem);
 
   const requestCloseDetail = () => {
     if (detailDirty) setDetailConfirm(true);
@@ -500,6 +521,17 @@ export default function Support() {
     return filteredPlans.slice(start, start + pageSize);
   }, [filteredPlans, page]);
 
+  // [PERF-TEMP] log sementara untuk diagnosa lag pagination. Hapus setelah selesai.
+  useLayoutEffect(() => {
+    const t0 = window.__perfT0;
+    if (t0 == null) return;
+    window.__perfT0 = null;
+    console.log(`[PERF] commit+layout: ${(performance.now() - t0).toFixed(1)} ms, baris=${paginatedPlans.length}`);
+    requestAnimationFrame(() =>
+      console.log(`[PERF] sampai frame tampil: ${(performance.now() - t0).toFixed(1)} ms`)
+    );
+  });
+
   // Handle file selection and inspect Excel sheets if applicable
   const handleFileSelect = async (files) => {
     const fileList = Array.from(files);
@@ -659,9 +691,11 @@ export default function Support() {
   // Popup daftar action plan per agenda & status (klik angka di laporan)
   const [drill, setDrill] = useState(null); // { agenda, status }
   useBodyScrollLock(!!detailItem || showUpload || !!drill);
+  // Isi popup tetap terisi selama animasi tutup.
+  const shownDrill = useHeldValue(drill);
   const drillItems = useMemo(
-    () => (drill ? actionPlans.filter((i) => i.agenda === drill.agenda && i.status === drill.status) : []),
-    [drill, actionPlans]
+    () => (shownDrill ? actionPlans.filter((i) => i.agenda === shownDrill.agenda && i.status === shownDrill.status) : []),
+    [shownDrill, actionPlans]
   );
 
   const countBtn = (agenda, status, val, isRed = false) => {
@@ -810,7 +844,7 @@ export default function Support() {
       </header>
 
       {/* 2. Card 1: Report Follow Up Support Needed — By Agenda */}
-      <section id="support-agenda-card" className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+      <section id="support-agenda-card" className="scroll-mt-24 min-h-[360px] bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
         {/* Navy Blue Header Bar */}
         <div className="bg-[#0B1E48] px-5 py-4 text-white flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1013,7 +1047,7 @@ export default function Support() {
       {/* 5. Card 3: Interactive Detail Action Plans & Support Needed */}
       <NotulensiSection focus={notulensiFocus} />
 
-      <section id="support-detail-card" className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs">
+      <section id="support-detail-card" className="scroll-mt-24 bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
           <div>
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -1275,21 +1309,18 @@ export default function Support() {
 
           <div className="flex items-center gap-3.5">
             <div className="flex items-center gap-2">
-              <select
+              <SelectDropdown
                 value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
+                options={[10, 25, 50, 100]}
+                onChange={(ps) => {
+                  // [PERF-TEMP]
+                  window.__perfT0 = performance.now();
+                  console.log(`[PERF] klik pagination -> ${ps}`);
+                  setPageSize(ps);
                   setPage(1);
                 }}
-                aria-label="Jumlah data per halaman"
-                className="bg-white border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-              >
-                {[10, 25, 50, 100].map((ps) => (
-                  <option key={ps} value={ps}>
-                    {ps}
-                  </option>
-                ))}
-              </select>
+                ariaLabel="Jumlah data per halaman"
+              />
               <span className="text-slate-500">data per halaman</span>
             </div>
 
@@ -1505,19 +1536,19 @@ export default function Support() {
       )}
 
       {/* 7. Action Plan Detail Modal - All Boxes Directly Editable */}
-      {detailItem && createPortal(
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) requestCloseDetail();
-          }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col border border-slate-200 animate-[fadeIn_0.2s_ease-out]">
+      {shownDetail && (
+      <ModalShell
+        open={!!detailItem}
+        onClose={requestCloseDetail}
+        zIndex="z-[9999]"
+        overlayClassName="bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4"
+        boxClassName="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col border border-slate-200"
+      >
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 text-slate-900 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <span className="size-9 rounded-xl bg-blue-50 grid place-items-center font-black text-xs text-[#1447B8] shrink-0">
-                  #{detailItem.no}
+                  #{shownDetail.no}
                 </span>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0 flex-1">
@@ -1835,7 +1866,7 @@ export default function Support() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => handleDeleteItem(detailItem)}
+                  onClick={() => handleDeleteItem(shownDetail)}
                   className="px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer transition-colors flex items-center gap-1.5"
                 >
                   <Trash2 size={13} />
@@ -1860,24 +1891,21 @@ export default function Support() {
                 </div>
               </div>
             </div>
-          </div>
-        </div>,
-        document.body
+      </ModalShell>
       )}
 
       {/* Popup detail: daftar action plan per agenda & status, lengkap dengan isinya */}
-      {drill && createPortal(
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setDrill(null);
-          }}
-        >
-          <div className="w-full max-w-5xl max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden">
+      {shownDrill && (
+      <ModalShell
+        open={!!drill}
+        onClose={() => setDrill(null)}
+        overlayClassName="bg-slate-900/60 backdrop-blur-sm"
+        boxClassName="w-full max-w-5xl max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden"
+      >
             <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-slate-100">
               <div className="min-w-0">
                 <h3 className="font-extrabold text-slate-900 text-base">
-                  {drill.status} · {drill.agenda}
+                  {shownDrill.status} · {shownDrill.agenda}
                 </h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">{drillItems.length} action plan</p>
               </div>
@@ -1940,16 +1968,14 @@ export default function Support() {
                 type="button"
                 onClick={() => {
                   setDrill(null);
-                  focusNotulensi({ agenda: drill.agenda, status: drill.status });
+                  focusNotulensi({ agenda: shownDrill.agenda, status: shownDrill.status });
                 }}
                 className="px-4 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 cursor-pointer"
               >
                 Lihat semua di Notulensi Rapat
               </button>
             </div>
-          </div>
-        </div>,
-        document.body
+      </ModalShell>
       )}
 
       {/* 8. Tambah Data Manual */}

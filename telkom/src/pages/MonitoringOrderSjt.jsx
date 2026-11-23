@@ -1,6 +1,21 @@
 import { useState, useMemo, useRef, Fragment, useEffect } from 'react';
 import { clearDraftFiles, loadDraftFiles, saveDraftFiles, setDraftActive, useOpenDraftIntent } from '../lib/draft';
 import { createPortal, flushSync } from 'react-dom';
+import { ChartToggle, SlidingTabs, TabPanel } from '../components/AnimatedTabs';
+import { ModalShell, useHeldValue } from '../components/ModalShell';
+
+const MAIN_MODE_TABS = [
+  { value: 'Milestone & Status', label: 'Milestone & Status' },
+  { value: 'Performa AM', label: 'Performa AM' },
+  { value: 'Umur & Jenis', label: 'Umur & Jenis' },
+  { value: 'Produk & Move', label: 'Produk & Move' },
+  { value: 'Semua Tabel', label: 'Semua Tabel' },
+];
+const AM_GROUP_TABS = [
+  { value: 'Semua Segmen', label: 'Semua Segmen' },
+  { value: 'Segmen RBS', label: 'Segmen RBS' },
+  { value: 'Segmen LEGS', label: 'Segmen LEGS' },
+];
 import useBodyScrollLock from '../lib/useBodyScrollLock';
 import {
   AlertTriangle,
@@ -389,27 +404,9 @@ function ChartMilestonePerDivisi({ data, selectedRow, onSelectRow }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold shadow-2xs">
-          {[
-            ['total', 'Total Order'],
-            ['stacked', 'Per Divisi'],
-            ['nilai', 'Nilai (Rp Jt)'],
-          ].map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setMetric(k)}
-              className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                metric === k
-                  ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
+        <ChartToggle items={[{ value: 'total', label: 'Total Order' }, { value: 'stacked', label: 'Per Divisi' }, { value: 'nilai', label: 'Nilai (Rp Jt)' }]} value={metric} onChange={setMetric} />
       </div>
+      <TabPanel tabKey={metric}>
 
       {metric === 'stacked' && (
         <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-600 mb-3">
@@ -530,6 +527,7 @@ function ChartMilestonePerDivisi({ data, selectedRow, onSelectRow }) {
           );
         })}
       </div>
+      </TabPanel>
     </div>
   );
 }
@@ -675,31 +673,9 @@ function ChartDetailMilestone({ data, selectedRow, onSelectRow }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setMetric('total')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              metric === 'total'
-                ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Jumlah Order
-          </button>
-          <button
-            type="button"
-            onClick={() => setMetric('nilai')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              metric === 'nilai'
-                ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Nilai (Rp Jt)
-          </button>
-        </div>
+        <ChartToggle items={[{ value: 'total', label: 'Jumlah Order' }, { value: 'nilai', label: 'Nilai (Rp Jt)' }]} value={metric} onChange={setMetric} />
       </div>
+      <TabPanel tabKey={metric}>
 
       <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-600 mb-3">
         {Object.entries(DIVISI_COLORS).map(([k, v]) => (
@@ -785,6 +761,7 @@ function ChartDetailMilestone({ data, selectedRow, onSelectRow }) {
           );
         })}
       </div>
+      </TabPanel>
     </div>
   );
 }
@@ -812,31 +789,9 @@ function ChartAmMilestone({ title, rows, selectedRow, onSelectRow }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setMetric('order')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              metric === 'order'
-                ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Jumlah Order
-          </button>
-          <button
-            type="button"
-            onClick={() => setMetric('nilai')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              metric === 'nilai'
-                ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Nilai (Rp Jt)
-          </button>
-        </div>
+        <ChartToggle items={[{ value: 'order', label: 'Jumlah Order' }, { value: 'nilai', label: 'Nilai (Rp Jt)' }]} value={metric} onChange={setMetric} />
       </div>
+      <TabPanel tabKey={metric}>
 
       {metric === 'order' && (
         <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-600 mb-3">
@@ -927,6 +882,7 @@ function ChartAmMilestone({ title, rows, selectedRow, onSelectRow }) {
           );
         })}
       </div>
+      </TabPanel>
     </div>
   );
 }
@@ -1088,27 +1044,9 @@ function ChartJenisOrder({ data, selectedRow, onSelectRow }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold shadow-2xs">
-          {[
-            ['jumlah', 'Total Jumlah'],
-            ['gt60', 'Umur > 60 Hari'],
-            ['nilai', 'Nilai (Rp Jt)'],
-          ].map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setMetric(k)}
-              className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                metric === k
-                  ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
+        <ChartToggle items={[{ value: 'jumlah', label: 'Total Jumlah' }, { value: 'gt60', label: 'Umur > 60 Hari' }, { value: 'nilai', label: 'Nilai (Rp Jt)' }]} value={metric} onChange={setMetric} />
       </div>
+      <TabPanel tabKey={metric}>
 
       <div className="grid grid-cols-[145px_1fr_75px] items-center text-[10px] font-semibold text-slate-400 pb-2 border-b border-slate-200/80">
         <span>Order Subtype</span>
@@ -1176,6 +1114,7 @@ function ChartJenisOrder({ data, selectedRow, onSelectRow }) {
           );
         })}
       </div>
+      </TabPanel>
     </div>
   );
 }
@@ -1203,31 +1142,9 @@ function ChartProdukPerDivisi({ rows, selectedRow, onSelectRow }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setMetric('total')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              metric === 'total'
-                ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Jumlah Order
-          </button>
-          <button
-            type="button"
-            onClick={() => setMetric('nilai')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              metric === 'nilai'
-                ? 'bg-[#1D4ED8] text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Nilai (Rp Jt)
-          </button>
-        </div>
+        <ChartToggle items={[{ value: 'total', label: 'Jumlah Order' }, { value: 'nilai', label: 'Nilai (Rp Jt)' }]} value={metric} onChange={setMetric} />
       </div>
+      <TabPanel tabKey={metric}>
 
       {metric === 'total' && (
         <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-600 mb-3">
@@ -1316,6 +1233,7 @@ function ChartProdukPerDivisi({ rows, selectedRow, onSelectRow }) {
           );
         })}
       </div>
+      </TabPanel>
     </div>
   );
 }
@@ -1556,6 +1474,7 @@ export default function MonitoringOrderSjt() {
   const [selectedRows, setSelectedRows] = useState({});
   const [modalChart, setModalChart] = useState(null);
   useBodyScrollLock(!!modalChart);
+  const shownChart = useHeldValue(modalChart);
 
   const hasActiveFilters = useMemo(() => {
     return (
@@ -1862,11 +1781,13 @@ export default function MonitoringOrderSjt() {
           <ExportButton
             filename={`Monitoring_Order_SJT_${snapshotKey.replace(/\//g, '-')}`}
             title={`Monitoring Order SJT ${snapshotKey}`}
-            prepareExport={() => {
+            prepareExport={async () => {
               // Export DOCX/XLSX/CSV selalu berisi semua tabel, apa pun mode tampilan saat ini
               const prev = mode;
               if (prev === 'Semua Tabel') return null;
               flushSync(() => setMode('Semua Tabel'));
+              // Tunggu pergantian konten (fade out 150ms + fade in 300ms) selesai sebelum DOM dibaca.
+              await new Promise((resolve) => setTimeout(resolve, 450));
               return () => setMode(prev);
             }}
             tableSelector="#sjt-main-content table"
@@ -2031,31 +1952,17 @@ export default function MonitoringOrderSjt() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/80 shrink-0">
-              {[
-                'Milestone & Status',
-                'Performa AM',
-                'Umur & Jenis',
-                'Produk & Move',
-                'Semua Tabel',
-              ].map((m) => {
-                const isActive = mode === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMode(m)}
-                    className={`px-4 py-2 text-xs font-semibold transition-all rounded-lg cursor-pointer focus:outline-none ${
-                      isActive
-                        ? 'bg-[#1D4ED8] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 font-medium hover:bg-white/70'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                );
-              })}
-            </div>
+            <SlidingTabs
+              layoutId="main-dashboard-tab"
+              ariaLabel="Mode tampilan Monitoring Order SJT"
+              items={MAIN_MODE_TABS}
+              value={mode}
+              onChange={setMode}
+              className="bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/80 shrink-0"
+              activeClassName="text-white font-bold"
+              inactiveClassName="text-slate-600 hover:text-slate-900 font-medium hover:bg-white/70"
+              pillClassName="bg-[#1D4ED8] shadow-xs"
+            />
           </div>
         </div>
 
@@ -2071,6 +1978,8 @@ export default function MonitoringOrderSjt() {
               </ul>
             </div>
           )}
+          {/* Semua view di bawah ini dibungkus satu TabPanel: ganti tab = fade out/in konten. */}
+          <TabPanel tabKey={mode} className="space-y-6">
           {/* ============================================================== */}
           {/* VIEW 1: MILESTONE & STATUS (DEFAULT)                           */}
           {/* ============================================================== */}
@@ -2482,25 +2391,22 @@ export default function MonitoringOrderSjt() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 bg-white/15 p-1 rounded-xl border border-white/20 shrink-0">
-                    {['Semua Segmen', 'Segmen RBS', 'Segmen LEGS'].map((sg) => (
-                      <button
-                        key={sg}
-                        type="button"
-                        onClick={() => setAmGroupFilter(sg)}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer focus:outline-none ${
-                          amGroupFilter === sg
-                            ? 'bg-white text-[#06246A] font-bold shadow-2xs'
-                            : 'text-white/85 hover:text-white'
-                        }`}
-                      >
-                        {sg}
-                      </button>
-                    ))}
-                  </div>
+                  <SlidingTabs
+                    layoutId="segment-banner-tab"
+                    ariaLabel="Filter segmen Performa AM"
+                    items={AM_GROUP_TABS}
+                    value={amGroupFilter}
+                    onChange={setAmGroupFilter}
+                    className="bg-white/15 p-1 rounded-xl border border-white/20 shrink-0"
+                    buttonClassName="py-1.5"
+                    activeClassName="text-[#06246A] font-bold"
+                    inactiveClassName="text-white/85 hover:text-white"
+                    pillClassName="bg-white shadow-2xs"
+                  />
                 </div>
               )}
 
+              <TabPanel tabKey={amGroupFilter}>
               <div
                 className={`grid grid-cols-1 ${
                   amGroupFilter === 'Semua Segmen' ? 'xl:grid-cols-2' : ''
@@ -2732,6 +2638,7 @@ export default function MonitoringOrderSjt() {
                   </TableSectionBox>
                 )}
               </div>
+              </TabPanel>
             </div>
           )}
 
@@ -3214,6 +3121,7 @@ export default function MonitoringOrderSjt() {
               </div>
             </div>
           )}
+          </TabPanel>
         </div>
 
         {/* Footer Catatan di dalam Main Card */}
@@ -3236,26 +3144,22 @@ export default function MonitoringOrderSjt() {
       <UploadOrderModal open={showUpload} onClose={() => setShowUpload(false)} />
 
       {/* Modal Grafik Layar Penuh */}
-      {modalChart &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-            onClick={() => setModalChart(null)}
-          >
-            <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" />
-            <div
-              className="relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 animate-[fadeIn_0.2s_ease-out]"
-              onClick={(e) => e.stopPropagation()}
-            >
+      {shownChart && (
+        <ModalShell
+          open={!!modalChart}
+          onClose={() => setModalChart(null)}
+          overlayClassName="bg-black/45 backdrop-blur-[2px]"
+          boxClassName="relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6"
+        >
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
                   <span className="bg-blue-50 text-[#1D4ED8] text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
                     Visualisasi Grafik Interaktif
                   </span>
                   <h3 className="text-lg font-extrabold text-slate-900 mt-1.5">
-                    {modalChart.title}
+                    {shownChart.title}
                   </h3>
-                  <p className="text-xs text-slate-500">{modalChart.subtitle}</p>
+                  <p className="text-xs text-slate-500">{shownChart.subtitle}</p>
                 </div>
                 <button
                   type="button"
@@ -3266,11 +3170,9 @@ export default function MonitoringOrderSjt() {
                 </button>
               </div>
 
-              <div className="mt-3">{modalChart.chart}</div>
-            </div>
-          </div>,
-          document.body
-        )}
+              <div className="mt-3">{shownChart.chart}</div>
+        </ModalShell>
+      )}
     </div>
   );
 }

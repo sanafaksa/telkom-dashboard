@@ -1,10 +1,12 @@
 import { useMemo, useState, Fragment, useRef, useEffect, useLayoutEffect } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { clearDraft, clearDraftFiles, loadDraft, loadDraftFiles, saveDraft, saveDraftFiles, setDraftActive, useOpenDraftIntent } from '../lib/draft';
 
 const EDK_DRAFT_FILES = 'edk-upload-files';
 const EDK_DRAFT_META = 'edk-upload-meta';
 import { ExportButton, ShareDropdown } from '../components/ui';
 import FilterDropdown from '../components/FilterDropdown';
+import SelectDropdown from '../components/SelectDropdown';
 import DiscardDraftDialog from '../components/DiscardDraftDialog';
 import { createPortal } from 'react-dom';
 import useBodyScrollLock from '../lib/useBodyScrollLock';
@@ -133,6 +135,151 @@ const todayLocal = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
+const MODE_TAB_ITEMS = ['Segmen', 'Periode EDK', 'Nama AM', 'Status'];
+
+/**
+ * Tab mode dengan background biru yang "meluncur" ke tab yang dipilih (sliding indicator).
+ * Satu elemen pill absolut digeser lewat transform + width, sehingga animasinya ringan (GPU)
+ * dan tidak butuh library tambahan.
+ */
+function ModeTabs({ items, value, onChange }) {
+  const btnRefs = useRef({});
+  const [pill, setPill] = useState({ x: 0, width: 0 });
+  const [ready, setReady] = useState(false);
+
+  const measure = () => {
+    const btn = btnRefs.current[value];
+    if (!btn) return;
+    setPill((prev) =>
+      prev.x === btn.offsetLeft && prev.width === btn.offsetWidth
+        ? prev
+        : { x: btn.offsetLeft, width: btn.offsetWidth },
+    );
+  };
+
+  // Ukur sebelum paint supaya pill langsung di posisi awal tanpa animasi dari kiri.
+  useLayoutEffect(() => {
+    measure();
+  }, [value]);
+
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [value]);
+
+  // Aktifkan transisi setelah frame pertama, agar posisi awal tidak ikut meluncur.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return (
+    <div className="relative flex items-center gap-1 bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/80 shrink-0">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-1.5 left-0 rounded-lg bg-[#1D4ED8] shadow-xs"
+        style={{
+          width: pill.width,
+          transform: `translateX(${pill.x}px)`,
+          opacity: pill.width ? 1 : 0,
+          transition: ready ? 'transform 300ms ease-in-out, width 300ms ease-in-out' : 'none',
+        }}
+      />
+      {items.map((item) => {
+        const isActive = item === value;
+        return (
+          <button
+            key={item}
+            ref={(el) => {
+              btnRefs.current[item] = el;
+            }}
+            type="button"
+            onClick={() => onChange(item)}
+            aria-pressed={isActive}
+            className={`relative z-10 px-4 py-2 text-xs font-semibold transition-all rounded-lg cursor-pointer focus:outline-none ${
+              isActive
+                ? 'text-white font-bold'
+                : 'text-slate-600 hover:text-slate-900 font-medium hover:bg-white/70'
+            }`}
+          >
+            {item}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Sub-tab status (Lanjut, Tidak Lanjut, ...) dengan sliding indicator yang sama seperti ModeTabs:
+ * satu pill absolut digeser lewat transform + width, tanpa library tambahan.
+ */
+function StatusSubTabs({ items, value, onChange }) {
+  const btnRefs = useRef({});
+  const [pill, setPill] = useState({ x: 0, width: 0 });
+  const [ready, setReady] = useState(false);
+
+  const measure = () => {
+    const btn = btnRefs.current[value];
+    if (!btn) return;
+    setPill((prev) =>
+      prev.x === btn.offsetLeft && prev.width === btn.offsetWidth
+        ? prev
+        : { x: btn.offsetLeft, width: btn.offsetWidth },
+    );
+  };
+
+  // Ukur sebelum paint supaya pill langsung di posisi awal tanpa animasi dari kiri.
+  useLayoutEffect(() => {
+    measure();
+  }, [value]);
+
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [value]);
+
+  // Aktifkan transisi setelah frame pertama, agar posisi awal tidak ikut meluncur.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return (
+    <div className="relative flex items-center gap-1 overflow-x-auto">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 rounded-lg bg-[#1D4ED8]"
+        style={{
+          width: pill.width,
+          transform: `translateX(${pill.x}px)`,
+          opacity: pill.width ? 1 : 0,
+          transition: ready ? 'transform 300ms ease-in-out, width 300ms ease-in-out' : 'none',
+        }}
+      />
+      {items.map((item) => {
+        const isActive = item.value === value;
+        return (
+          <button
+            key={item.value}
+            ref={(el) => {
+              btnRefs.current[item.value] = el;
+            }}
+            type="button"
+            onClick={() => onChange(item.value)}
+            aria-pressed={isActive}
+            className={`relative z-10 px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors duration-300 focus:outline-none ${
+              isActive ? 'text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * Header tabel yang "freeze" saat halaman di-scroll.
  * Tabel dibiarkan tampil penuh (tanpa scroll vertikal di dalamnya), jadi thead yang menempel
@@ -260,9 +407,9 @@ function StatusPanel({
   detailQuery,
   onOpenDetail,
   onCloseDetail,
-  onDashboardModeChange
+  onDashboardModeChange,
+  barRef
 }) {
-  const barRef = useRef(null);
 
   // Popup detail mengikuti tombol mata yang diklik: ke bawah jika ruang cukup, kalau tidak ke atas.
   const anchorRef = useRef(null);
@@ -322,27 +469,8 @@ function StatusPanel({
   }[value] ?? value);
 
   return (
-    <section id="edk-status-section" className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
-      <div ref={barRef} className="sticky top-16 z-40 rounded-t-2xl bg-white px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <div className="flex items-center gap-2.5">
-          <span className="size-2.5 rounded-full bg-[#2563EB]" />
-          <span className="text-slate-500 font-medium">Last Update :</span>
-          <b className="font-bold text-slate-800">{lastUpdate ? formatLastUpdate(lastUpdate) : 'Belum ada update'}</b>
-          {isLoading && <span className="text-slate-400">Memuat data…</span>}
-        </div>
-        <div className="flex items-center gap-1 bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/80">
-          {['Segmen', 'Periode EDK', 'Nama AM', 'Status'].map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => onDashboardModeChange(item)}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${item === 'Status' ? 'bg-[#1D4ED8] text-white shadow-xs' : 'text-slate-600 hover:bg-white/70'}`}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      </div>
+    // Header (Last Update + tab mode) ada di Edk, jadi panel ini hanya berisi isinya.
+    <div id="edk-status-section">
       <div className="p-5">
         <div className="bg-gradient-to-r from-[#0F4FC2] via-[#1A54C8] to-[#1E52BF] text-white p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
           <div>
@@ -356,18 +484,7 @@ function StatusPanel({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-y border-slate-100">
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {STATUS_TABS.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              onClick={() => onStatusChange(item.value)}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer ${status === item.value ? 'bg-[#1D4ED8] text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <StatusSubTabs items={STATUS_TABS} value={status} onChange={onStatusChange} />
         <label className="flex items-center gap-2 text-xs text-slate-500 shrink-0">
           <span className="font-semibold">Progress</span>
           <select
@@ -386,6 +503,9 @@ function StatusPanel({
         <span>· Top 10 pelanggan berdasarkan abonemen</span>
       </div>
 
+      {/* key = sub-tab aktif → animasi masuk ter-trigger setiap kali sub-tab berganti. */}
+      <div key={status} className="status-table-enter">
+      <div className="min-h-[320px]">
       {isLoading ? (
         <div className="px-5 py-16 text-center text-sm text-slate-400">Memuat data Status…</div>
       ) : error ? (
@@ -440,17 +560,24 @@ function StatusPanel({
           </table>
         </div>
       )}
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-slate-100 text-xs text-slate-500">
         <span>Menampilkan {rows.length ? pageIndex * pageSize + 1 : 0}–{Math.min((pageIndex + 1) * pageSize, rows.length)} dari {rows.length} pelanggan</span>
         <div className="flex items-center gap-2">
-          <select value={pageSize} onChange={(e) => onPageSizeChange(Number(e.target.value))} className="h-8 px-2 border border-slate-200 rounded-lg bg-white cursor-pointer">
-            {[5, 10].map((size) => <option key={size} value={size}>{size} baris</option>)}
-          </select>
+          <SelectDropdown
+            value={pageSize}
+            options={[5, 10].map((size) => ({ value: size, label: `${size} baris` }))}
+            onChange={onPageSizeChange}
+            ariaLabel="Jumlah baris per halaman"
+            menuAlign="right"
+            triggerClassName="h-8 px-2 rounded-lg font-normal shadow-none"
+          />
           <button type="button" disabled={pageIndex === 0} onClick={() => onPageChange(Math.max(0, pageIndex - 1))} className="size-8 rounded-lg border border-slate-200 disabled:opacity-40 cursor-pointer"><ChevronLeft size={14} className="mx-auto" /></button>
           <span>{pageIndex + 1}/{totalPages}</span>
           <button type="button" disabled={pageIndex >= totalPages - 1} onClick={() => onPageChange(Math.min(totalPages - 1, pageIndex + 1))} className="size-8 rounded-lg border border-slate-200 disabled:opacity-40 cursor-pointer"><ChevronRight size={14} className="mx-auto" /></button>
         </div>
+      </div>
       </div>
 
       {detailKey && (
@@ -475,7 +602,7 @@ function StatusPanel({
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -855,6 +982,29 @@ export default function Edk() {
   const barRef = useRef(null);
   const wrapRef = useRef(null);
   const tableRef = useRef(null);
+  // Tinggi tabel lama dikunci sebentar saat ganti tab, supaya section tidak "loncat" saat konten berganti.
+  const tableBoxRef = useRef(null);
+  const [freezeHeight, setFreezeHeight] = useState(null);
+  useEffect(() => {
+    if (freezeHeight == null) return undefined;
+    const id = setTimeout(() => setFreezeHeight(null), 350);
+    return () => clearTimeout(id);
+  }, [freezeHeight]);
+
+  // Filter bar (isi toolbar): fade out filter lama lalu fade in filter baru saat tab berganti.
+  // Tinggi toolbar dikunci sebentar supaya konten di bawahnya tidak loncat saat filter berganti.
+  const filterKey = isStatusView ? 'status' : mode;
+  const filterBoxRef = useRef(null);
+  const prevFilterKeyRef = useRef(filterKey);
+  const [filterHold, setFilterHold] = useState(null);
+  useLayoutEffect(() => {
+    if (prevFilterKeyRef.current === filterKey) return undefined;
+    prevFilterKeyRef.current = filterKey;
+    // Saat effect ini jalan, filter lama masih di DOM (mode="wait"), jadi tingginya masih yang lama.
+    setFilterHold(filterBoxRef.current?.offsetHeight ?? null);
+    const id = setTimeout(() => setFilterHold(null), 320);
+    return () => clearTimeout(id);
+  }, [filterKey]);
   const [collapsedAmGroups, setCollapsedAmGroups] = useState({});
   // Grup yang sedang animasi tutup: baris AM tetap dirender sampai animasi selesai.
   const [hidingAmGroups, setHidingAmGroups] = useState({});
@@ -955,6 +1105,9 @@ export default function Edk() {
   const activeSegmen = selectedSegmen[0] ?? 'DGS';
 
   const handleModeChange = (newMode) => {
+    if (newMode !== mode && tableBoxRef.current) {
+      setFreezeHeight(tableBoxRef.current.offsetHeight);
+    }
     setTab(MODE_TO_TAB[newMode]);
     setSortOrder('Sort by');
     setPageIndex(0);
@@ -1211,7 +1364,17 @@ export default function Edk() {
 
       {/* 3. Filter Toolbar */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs">
-        <div className="flex flex-wrap items-end gap-2 w-full">
+        <div ref={filterBoxRef} style={filterHold ? { minHeight: filterHold } : undefined}>
+        {/* Animasi filter selalu aktif: reducedMotion="never" mengabaikan preferensi OS/browser. */}
+        <MotionConfig reducedMotion="never">
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={filterKey}
+          initial={{ opacity: 0, y: 4, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.25, ease: [0.2, 0.7, 0.2, 1] } }}
+          exit={{ opacity: 0, transition: { duration: 0.15, ease: 'easeIn' } }}
+          className="flex flex-wrap items-end gap-2 w-full"
+        >
           <FilterDropdown
             label="Bulan Populasi EDK"
             options={populationOptions.map((item) => item.label)}
@@ -1307,12 +1470,44 @@ export default function Edk() {
               />
             </label>
           )}
+        </motion.div>
+        </AnimatePresence>
+        </MotionConfig>
         </div>
       </div>
 
       {/* 4. Table Card */}
-      {isStatusView ? (
+      {/* Satu section untuk semua mode (termasuk Status): header & tab bar tidak pernah remount. */}
+      <section id="edk-table-section" className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+        {/* Table Header Status Bar */}
+        <div ref={barRef} className="sticky top-16 z-40 rounded-t-2xl bg-white px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-2.5">
+            <span className="size-2.5 rounded-full bg-[#2563EB]" />
+            <span className="text-slate-500 font-medium">Last Update :</span>
+            <b className="font-bold text-slate-800">
+              {lastUpdate ? formatLastUpdate(lastUpdate) : 'Belum ada update'}
+            </b>
+            {isLoading && <span className="text-slate-400">Memuat data…</span>}
+            {apiError && mode === 'Status' && (
+              <span className="text-rose-600 font-semibold">{apiErrorText}</span>
+            )}
+
+          </div>
+          <div className="flex items-center gap-3">
+            <ModeTabs items={MODE_TAB_ITEMS} value={mode} onChange={handleModeChange} />
+          </div>
+        </div>
+
+        {/* key: ganti tab = konten baru → animasi masuk ter-trigger ulang (termasuk panel Status). */}
+        <div
+          key={isStatusView ? 'status' : mode}
+          ref={tableBoxRef}
+          className="edk-table-enter"
+          style={freezeHeight ? { minHeight: freezeHeight } : undefined}
+        >
+        {isStatusView ? (
         <StatusPanel
+          barRef={barRef}
           status={statusTab}
           onStatusChange={handleStatusChange}
           progress={activeStatusProgress}
@@ -1335,45 +1530,8 @@ export default function Edk() {
           onCloseDetail={() => setDetailKey(null)}
           onDashboardModeChange={handleModeChange}
         />
-      ) : (
-      <section id="edk-table-section" className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
-        {/* Table Header Status Bar */}
-        <div ref={barRef} className="sticky top-16 z-40 rounded-t-2xl bg-white px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2.5">
-            <span className="size-2.5 rounded-full bg-[#2563EB]" />
-            <span className="text-slate-500 font-medium">Last Update :</span>
-            <b className="font-bold text-slate-800">
-              {lastUpdate ? formatLastUpdate(lastUpdate) : 'Belum ada update'}
-            </b>
-            {isLoading && <span className="text-slate-400">Memuat data…</span>}
-            {apiError && mode === 'Status' && (
-              <span className="text-rose-600 font-semibold">{apiErrorText}</span>
-            )}
-
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/80 shrink-0">
-              {['Segmen', 'Periode EDK', 'Nama AM', 'Status'].map((m) => {
-                const isActive = mode === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => handleModeChange(m)}
-                    className={`px-4 py-2 text-xs font-semibold transition-all rounded-lg cursor-pointer focus:outline-none ${
-                      isActive
-                        ? 'bg-[#1D4ED8] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 font-medium hover:bg-white/70'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
+        ) : (
+        <>
         {/* Top 10 Pelanggan Banner Card (sementara; akan diganti panel Status) */}
         {isTop10View && (
           <div className="p-5 pb-5">
@@ -2463,8 +2621,12 @@ export default function Edk() {
             </tbody>
           </table>
         </div>
+        </>
+        )}
+        </div>
 
         {/* 5. ini pagination  */}
+        {!isStatusView && (
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-t border-slate-100 text-xs text-slate-500">
           <div>
             Menampilkan{' '}
@@ -2484,17 +2646,12 @@ export default function Edk() {
 
           <div className="flex items-center gap-3.5">
             <div className="flex items-center gap-2">
-              <select
+              <SelectDropdown
                 value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                className="bg-white border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-              >
-                {[10, 25, 50, 100].map((ps) => (
-                  <option key={ps} value={ps}>
-                    {ps}
-                  </option>
-                ))}
-              </select>
+                options={[10, 25, 50, 100]}
+                onChange={setPageSize}
+                ariaLabel="Jumlah data per halaman"
+              />
               <span className="text-slate-500">data per halaman</span>
             </div>
 
@@ -2525,8 +2682,8 @@ export default function Edk() {
             </div>
           </div>
         </div>
+        )}
       </section>
-      )}
       </div>
 
       {/* Upload Report Modal */}

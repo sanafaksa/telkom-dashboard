@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import useBodyScrollLock from '../../lib/useBodyScrollLock';
 import { X, Eye, RotateCcw, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useActivateEdk, useAuditLogs, useEdkUploads } from './queries';
+import { SlidingTabs, TabPanel } from '../../components/AnimatedTabs';
 
 const fmtDate = (v) =>
   v ? new Date(v).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
@@ -276,31 +277,33 @@ export default function UploadHistoryModal({ onClose, viewingId, onView, canActi
         </div>
 
         {canAudit && (
-          <div className="flex gap-1 px-6 pt-3">
-            {[
-              ['history', 'Riwayat Upload'],
-              ['audit', 'Log Aktivitas']
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setTab(key)}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
-                  tab === key ? 'bg-[#1D4ED8] text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="px-6 pt-3">
+            <SlidingTabs
+              layoutId="upload-history-tab"
+              ariaLabel="Riwayat dan log upload EDK"
+              className="gap-1"
+              items={[
+                { value: 'history', label: 'Riwayat Upload' },
+                { value: 'audit', label: 'Log Aktivitas' }
+              ]}
+              value={tab}
+              onChange={setTab}
+              buttonClassName="px-3.5 py-1.5"
+              activeClassName="text-white"
+              inactiveClassName="text-slate-600 hover:bg-slate-100"
+              pillClassName="bg-[#1D4ED8]"
+            />
           </div>
         )}
 
         <div className="max-h-[60vh] overflow-y-auto mt-2">
-          {tab === 'audit' && canAudit ? (
-            <AuditTab />
-          ) : (
-            <HistoryTab viewingId={viewingId} canActivate={canActivate} onView={onView} onClose={onClose} />
-          )}
+          <TabPanel tabKey={canAudit && tab === 'audit' ? 'audit' : 'history'}>
+            {tab === 'audit' && canAudit ? (
+              <AuditTab />
+            ) : (
+              <HistoryTab viewingId={viewingId} canActivate={canActivate} onView={onView} onClose={onClose} />
+            )}
+          </TabPanel>
         </div>
       </div>
     </div>,

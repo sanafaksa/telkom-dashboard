@@ -67,6 +67,45 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Transisi ganti tab pada tabel EDK: fade in + geser sangat halus. Pakai "backwards" supaya
+   tidak menyisakan transform setelah selesai (transform bisa memutus position: fixed).
+   Sengaja tanpa prefers-reduced-motion: selalu berjalan. */
+@keyframes edkTableIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.edk-table-enter {
+  animation: edkTableIn 320ms cubic-bezier(.2, .7, .2, 1) backwards;
+}
+
+/* Ganti sub-tab status: fade in + geser vertikal 8px. "backwards" agar transform hilang setelah
+   selesai (transform akan memutus position: fixed pada popup detail).
+   Sengaja tanpa prefers-reduced-motion: selalu berjalan. */
+@keyframes statusTableIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.status-table-enter {
+  animation: statusTableIn 300ms cubic-bezier(.2, .7, .2, 1) backwards;
+}
+
+/* Open/close menu SelectDropdown: fade + scale kecil, arah geser diatur lewat --dd-y.
+   Sengaja tanpa prefers-reduced-motion: selalu berjalan. */
+@keyframes selectDdIn {
+  from { opacity: 0; transform: translateY(var(--dd-y, -4px)) scale(.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes selectDdOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(var(--dd-y, -4px)) scale(.95); }
+}
+
+.select-dd-in { animation: selectDdIn 150ms ease-out both; }
+.select-dd-out { animation: selectDdOut 150ms ease-in both; }
+
 /* Collapse/expand baris AM (Nama AM). Sengaja tanpa prefers-reduced-motion: selalu berjalan. */
 @keyframes amRowIn {
   from { opacity: 0; transform: translateY(-6px); }

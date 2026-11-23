@@ -61,7 +61,8 @@ export function ExportButton({
       // Tunggu dropdown tertutup (penting untuk PDF yang memotret halaman)
       await nextFrame();
       if (usePrepare && prepareExport) {
-        restore = prepareExport();
+        // prepareExport boleh async (mis. menunggu animasi pergantian tab selesai).
+        restore = await prepareExport();
         await nextFrame();
       }
       const ok = await fn();

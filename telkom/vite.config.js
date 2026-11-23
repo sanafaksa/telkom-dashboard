@@ -7,15 +7,17 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiTarget = env.VITE_DEV_API_TARGET || 'http://127.0.0.1:8000';
 
+  // Proxy yang sama dipakai juga oleh `vite preview` (build produksi lokal), supaya /api tetap terhubung.
+  const apiProxy = {
+    '/api': {
+      target: apiTarget,
+      changeOrigin: true
+    }
+  };
+
   return {
     plugins: [react(), tw()],
-    server: {
-      proxy: {
-        '/api': {
-          target: apiTarget,
-          changeOrigin: true
-        }
-      }
-    }
+    server: { proxy: apiProxy },
+    preview: { proxy: apiProxy }
   };
 });

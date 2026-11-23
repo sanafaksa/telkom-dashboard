@@ -1,6 +1,5 @@
 # Dependencies
 node_modules/
-.claude/
 .pnp
 .pnp.js
 vendor/
@@ -8,11 +7,9 @@ git-history-mouren-laravel.md
 EDK Monitoring 1x upload– Handoff Plan, Todo & Roadmap.md
 *.md
 !README.md
-
 .claude/
 .zed/
 data/
-database/*.sql
 
 # Build output
 dist/
@@ -52,6 +49,3 @@ Thumbs.db
 
 # Large raw Excel files (>25MB)
 data/kuadran/*.xlsx
-
-.claude/
-.zed/tasks.json
