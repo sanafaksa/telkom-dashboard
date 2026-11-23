@@ -50,7 +50,8 @@ class AuthController extends Controller
 
         Maintenance::activateIfDue();
 
-        if (!in_array($user->role, [Rbac::SUPER_ADMIN, Rbac::SUPPORT], true) && Settings::get('maintenance_mode')) {
+        // Saat mode pemeliharaan aktif, hanya Super Admin, Admin, dan Support (IT Support) yang boleh masuk.
+        if (!in_array($user->role, Rbac::MAINTENANCE_EXEMPT_ROLES, true) && Settings::get('maintenance_mode')) {
             throw ValidationException::withMessages([
                 'nip' => Settings::get('maintenance_message'),
             ]);

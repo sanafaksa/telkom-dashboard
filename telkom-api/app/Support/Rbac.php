@@ -25,6 +25,9 @@ class Rbac
     public const SUPPORT     = 'support';
     public const USER        = 'user';
 
+    /** Role yang tetap bisa masuk saat mode pemeliharaan aktif (Support = IT Support). */
+    public const MAINTENANCE_EXEMPT_ROLES = [self::SUPER_ADMIN, self::ADMIN, self::SUPPORT];
+
     /** Role bawaan sistem (tidak bisa dihapus). Seed awal tabel roles. */
     public const ROLES = [
         self::SUPER_ADMIN => ['label' => 'Super Admin', 'description' => 'Developer / pemilik sistem. Akses penuh.'],

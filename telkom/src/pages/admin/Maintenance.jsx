@@ -72,7 +72,7 @@ export default function Maintenance() {
   return (
     <Page
       title="Mode Pemeliharaan"
-      sub="Atur mode pemeliharaan sistem. Super Admin tetap bisa masuk saat mode ini aktif."
+      sub="Atur mode pemeliharaan sistem. Admin dan Support (IT Support) tetap bisa masuk saat mode ini aktif."
     >
       <div className="flex items-center gap-2 text-xs text-mute">
         <Wrench size={14} /> Perubahan langsung berlaku untuk semua pengguna.

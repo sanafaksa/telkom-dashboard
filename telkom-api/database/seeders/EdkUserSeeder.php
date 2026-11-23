@@ -11,7 +11,7 @@ class EdkUserSeeder extends Seeder
     /** Membuat atau memperbarui akun awal (login memakai NIP). */
     public function run(): void
     {
-        $this->seed(Rbac::SUPER_ADMIN, '900001', 'Solaris12345', 'Super Admin', null);
+        $this->seed(Rbac::SUPER_ADMIN, '900001', '4dm1n@NRF', 'Super Admin', null);
         $this->seed(Rbac::ADMIN, '900002', 'Solaris12345', 'Admin', null);
     }
 

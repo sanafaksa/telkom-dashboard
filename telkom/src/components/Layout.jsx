@@ -123,6 +123,35 @@ function Sidebar({ close, onCollapse }) {
   const isKuadranRoute = location.pathname.startsWith('/kuadran');
   const [openKuadran, setOpenKuadran] = useState(false);
   const pillId = useId();
+  const navScrollRef = useRef(null);
+
+  // Auto-scroll: saat menu aktif berganti (klik atau redirect dari luar), bawa item aktif ke area
+  // yang terlihat di dalam container navigasi. Hanya container ini yang digulir (bukan ancestor),
+  // supaya sidebar yang fixed tidak ikut bergeser. Jeda kecil memastikan DOM & pill sudah ter-render.
+  useEffect(() => {
+    let raf;
+    let timer;
+    raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        const container = navScrollRef.current;
+        const active = container?.querySelector('[aria-current="page"]');
+        if (!container || !active) return;
+        const box = container.getBoundingClientRect();
+        const item = active.getBoundingClientRect();
+        const pad = 8;
+        if (item.top < box.top) {
+          container.scrollTo({ top: container.scrollTop - (box.top - item.top) - pad, behavior: 'smooth' });
+        } else if (item.bottom > box.bottom) {
+          container.scrollTo({ top: container.scrollTop + (item.bottom - box.bottom) + pad, behavior: 'smooth' });
+        }
+      }, 50);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
   // Super Admin & Admin: logo gradient biru. Role lain: logo putih.
   const isTopRole = ['super_admin', 'admin'].includes(getUser()?.role);
 
@@ -184,7 +213,7 @@ function Sidebar({ close, onCollapse }) {
       </div>
 
       {/* Navigation Links (difilter sesuai permission role) */}
-      <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 pb-2 space-y-3 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.3)_transparent]">
+      <div ref={navScrollRef} className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 pb-2 space-y-3 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.3)_transparent]">
         {visibleNav().map((group, gi) => (
           <div key={group.section} className="space-y-1.5">
             {gi > 0 && (

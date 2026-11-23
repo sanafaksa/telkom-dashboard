@@ -18,8 +18,9 @@ export const systemStatusQuery = {
   retry: false,
 };
 
-// Super Admin & role Support tidak diblokir dan menerima pengingat untuk mematikan mode pemeliharaan.
-const isExempt = () => ['super_admin', 'support'].includes(getUser()?.role);
+// Super Admin, Admin, dan Support (IT Support) tidak diblokir. Super Admin & Support juga menerima pengingat
+// untuk mematikan mode pemeliharaan. Harus sama dengan Rbac::MAINTENANCE_EXEMPT_ROLES di backend.
+const isExempt = () => ['super_admin', 'admin', 'support'].includes(getUser()?.role);
 
 const fmtClock = (ms) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 const fmtCountdown = (ms) => {

@@ -122,16 +122,22 @@ class AuthTest extends TestCase
         $this->assertEqualsWithDelta(now()->addMinutes(30)->timestamp, strtotime($expires), 5);
     }
 
-    public function test_mode_pemeliharaan_hanya_meloloskan_super_admin(): void
+    public function test_mode_pemeliharaan_meloloskan_super_admin_admin_dan_support(): void
     {
         $this->fakeTurnstile();
         Settings::put(['maintenance_mode' => true]);
 
-        $this->makeUser('admin');
+        $this->makeUser('staff');
         $this->login()->assertStatus(422);
 
         User::factory()->create(['nip' => '999', 'password' => Hash::make('rahasia123'), 'role' => 'super_admin']);
         $this->login(['nip' => '999'])->assertOk();
+
+        User::factory()->create(['nip' => '998', 'password' => Hash::make('rahasia123'), 'role' => 'admin']);
+        $this->login(['nip' => '998'])->assertOk();
+
+        User::factory()->create(['nip' => '997', 'password' => Hash::make('rahasia123'), 'role' => 'support']);
+        $this->login(['nip' => '997'])->assertOk();
     }
 
     public function test_turnstile_gagal_ditolak(): void

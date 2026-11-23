@@ -26,7 +26,7 @@ class EnsureActive
 
         Maintenance::activateIfDue();
 
-        if ($user && ! in_array($user->role, [\App\Support\Rbac::SUPER_ADMIN, \App\Support\Rbac::SUPPORT], true) && Settings::get('maintenance_mode')) {
+        if ($user && ! in_array($user->role, \App\Support\Rbac::MAINTENANCE_EXEMPT_ROLES, true) && Settings::get('maintenance_mode')) {
             abort(503, Settings::get('maintenance_message'));
         }
 
