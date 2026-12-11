@@ -96,6 +96,7 @@ export default function Login() {
   const [quota, setQuota] = useState(null);            // data kuota dari backend (remaining_attempts, current_phase, ...)
   const [lockMessage, setLockMessage] = useState('');  // pesan untuk timeout fase / limit IP
   const [lockSeconds, setLockSeconds] = useState(0);   // sisa countdown timeout (detik)
+  const [waitingCaptcha, setWaitingCaptcha] = useState(false); // klik Masuk ditahan menunggu token Turnstile
   const isTimedOut = lockSeconds > 0;
 
   // Hitung mundur timeout; tombol Masuk aktif kembali otomatis saat mencapai 00:00.
@@ -125,11 +126,20 @@ export default function Login() {
       if (!turnstileRef.current || widgetIdRef.current !== null) return;
       widgetIdRef.current = window.turnstile.render(turnstileRef.current, {
         sitekey: siteKey,
+        appearance: 'always',
+        retry: 'auto',              // coba ulang otomatis bila jaringan sempat gagal
+        'retry-interval': 1000,
+        'refresh-expired': 'auto',  // token yang kedaluwarsa diperbarui di latar belakang
         callback: (token) => {
           setTurnstileToken(token);
           setError('');
         },
-
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => {
+          setTurnstileToken('');
+          setWaitingCaptcha(false);
+          setError('Verifikasi keamanan gagal dimuat. Periksa koneksi internet, lalu klik Masuk lagi.');
+        },
       });
     };
 
@@ -194,24 +204,9 @@ export default function Login() {
     logoRef.current?.style.setProperty('--glow', '0');
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!email.trim()) {
-      setError('Silakan masukkan NIP Anda.');
-      return;
-    }
-    if (!password.trim()) {
-      setError('Silakan masukkan kata sandi.');
-      return;
-    }
-    if (!turnstileToken) {
-      setError(
-        'Verifikasi keamanan belum selesai. Tunggu proses Cloudflare selesai, centang kotak "Verify you are human" bila muncul, lalu klik Masuk lagi.'
-      );
-      return;
-    }
+  // Kirim login ke backend. Hanya dipanggil bila token Turnstile sudah ada.
+  const performLogin = async () => {
     if (isLocked) return;
-
 
     setError('');
     setLockMessage('');
@@ -248,8 +243,48 @@ export default function Login() {
   };
 
 
+  // Klik Masuk: bila token Turnstile belum siap, login ditahan dan dilanjutkan otomatis saat token datang.
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!email.trim()) {
+      setError('Silakan masukkan NIP Anda.');
+      return;
+    }
+    if (!password.trim()) {
+      setError('Silakan masukkan kata sandi.');
+      return;
+    }
+    if (isLocked) return;
+
+    if (!turnstileToken) {
+      setError('');
+      setWaitingCaptcha(true);
+      return;
+    }
+
+    performLogin();
+  };
+
+  // Setelah token datang, lanjutkan login yang tertahan.
+  useEffect(() => {
+    if (waitingCaptcha && turnstileToken) {
+      setWaitingCaptcha(false);
+      performLogin();
+    }
+  }, [waitingCaptcha, turnstileToken]);
+
+  // Pengaman: bila verifikasi tidak selesai dalam 20 detik, beri tahu user dan lepas status menunggu.
+  useEffect(() => {
+    if (!waitingCaptcha) return undefined;
+    const id = setTimeout(() => {
+      setWaitingCaptcha(false);
+      setError('Verifikasi keamanan belum selesai. Periksa koneksi internet, lalu klik Masuk lagi.');
+    }, 20000);
+    return () => clearTimeout(id);
+  }, [waitingCaptcha]);
+
   const isTransitioning = authStatus === 'opening_up';
-  const isVerifying = authStatus === 'verifying';
+  const isVerifying = authStatus === 'verifying' || waitingCaptcha;
   const isGranted = authStatus === 'granted' || authStatus === 'opening_up';
   const accountLocked = !!quota?.account_locked;
   const isLocked = isTimedOut || accountLocked;
