@@ -16,6 +16,15 @@ class AuditLogController extends Controller
     /** Riwayat ubah password. Tetap terlihat walau pelakunya Super Admin (tampil sebagai "Admin"). */
     public const PASSWORD_ACTIONS = ['user.password_reset', 'profile.password_changed'];
 
+    /** Aksi sesi: satu-satunya aksi Super Admin yang tetap menampilkan identitas aslinya. */
+    public const SESSION_ACTIONS = ['auth.login', 'auth.logout'];
+
+    /** Identitas pengganti untuk aktivitas Super Admin. */
+    private static function maskedAdmin(): array
+    {
+        return ['id' => null, 'name' => Rbac::label(Rbac::ADMIN), 'nip' => null, 'email' => null, 'role' => Rbac::ADMIN];
+    }
+
     public function index(Request $request)
     {
         $data = $request->validate([
@@ -41,7 +50,9 @@ class AuditLogController extends Controller
             ->when($data['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w
                 ->where('action', 'like', "%{$v}%")
                 ->orWhere('ip_address', 'like', "%{$v}%")
-                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$v}%")->orWhere('nip', 'like', "%{$v}%"))))
+                // Pencarian nama/NIP tidak boleh membocorkan identitas Super Admin.
+                ->orWhereHas('user', fn ($u) => $u->where('role', '!=', Rbac::SUPER_ADMIN)
+                    ->where(fn ($x) => $x->where('name', 'like', "%{$v}%")->orWhere('nip', 'like', "%{$v}%")))))
             ->when($data['from'] ?? null, fn ($q, $v) => $q->where('created_at', '>=', $v))
             ->when($data['to'] ?? null, fn ($q, $v) => $q->where('created_at', '<', date('Y-m-d', strtotime($v . ' +1 day'))))
             ->latest('id')
@@ -56,20 +67,30 @@ class AuditLogController extends Controller
             ->get()
             ->keyBy('id');
 
-        // Pelaku & objek Super Admin disamarkan sebagai "Admin" untuk viewer selain Super Admin.
-        $page->through(function (AuditLog $log) use ($user, $subjectUsers) {
+        // Aktivitas Super Admin di seluruh audit log tampil atas nama "Admin" (untuk semua viewer),
+        // kecuali aksi sesi login/logout yang tetap menampilkan identitas Super Admin.
+        $page->through(function (AuditLog $log) use ($subjectUsers) {
             $row = $log->toArray();
+            $sessionSide = in_array($log->action, self::SESSION_ACTIONS, true);
+
             if ($log->user) {
-                $row['user'] = Rbac::displayActor($log->user, $user);
+                $masked = $log->user->isSuperAdmin() && ! $sessionSide;
+                $row['user'] = $masked ? self::maskedAdmin() : [
+                    'id'    => $log->user->id,
+                    'name'  => $log->user->name,
+                    'nip'   => $log->user->nip,
+                    'email' => $log->user->email,
+                    'role'  => $log->user->role,
+                ];
                 $row['user_id'] = $row['user']['id'];
             }
 
             $subject = $subjectUsers->get($log->subject_id);
             if ($log->subject_type === 'User' && $subject) {
-                $shown = Rbac::displayActor($subject, $user);
-                $row['subject_label'] = $shown['name'];
-                $row['subject_role'] = $shown['role'];
-                $row['subject_id'] = $shown['id'];
+                $masked = $subject->isSuperAdmin() && ! $sessionSide;
+                $row['subject_label'] = $masked ? Rbac::label(Rbac::ADMIN) : $subject->name;
+                $row['subject_role'] = $masked ? Rbac::ADMIN : $subject->role;
+                $row['subject_id'] = $masked ? null : $subject->id;
             }
 
             return $row;

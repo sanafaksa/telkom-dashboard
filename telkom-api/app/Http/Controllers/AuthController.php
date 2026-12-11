@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\LoginLockout;
 use App\Support\Maintenance;
 use App\Support\Rbac;
 use App\Support\Settings;
@@ -23,30 +24,44 @@ class AuthController extends Controller
             'cf-turnstile-response'  => 'required|string',
         ]);
 
-        if (!$this->verifyTurnstile($data['cf-turnstile-response'], $request->ip())) {
+        $nip = trim($data['nip']);
+        $ip  = $request->ip();
+
+        // Batas IP, batas per NIP+IP, dan timeout fase dicek sebelum kredensial diperiksa.
+        if ($blocked = LoginLockout::precheck($nip, $ip)) {
+            return $this->quotaResponse($blocked, in_array($blocked['lock_type'], ['phase_timeout', 'ip_limit'], true) ? 429 : 422);
+        }
+
+        // Kegagalan Turnstile tidak dihitung sebagai percobaan gagal (bukan tebakan password).
+        if (!$this->verifyTurnstile($data['cf-turnstile-response'], $ip)) {
             throw ValidationException::withMessages([
                 'nip' => 'Verifikasi keamanan gagal. Silakan coba lagi.',
             ]);
         }
 
-        $nip  = trim($data['nip']);
         $user = User::where('nip', $nip)->first();
 
         if (!$user || !Hash::check($data['password'], $user->password)) {
             Audit::log('auth.login_failed', null, ['nip' => $nip], $user);
+            $quota = LoginLockout::recordFailure($nip, $ip, $user);
 
-            throw ValidationException::withMessages([
-                'nip' => 'NIP atau kata sandi salah.',
-            ]);
+            return $this->quotaResponse($quota, $quota['lock_type'] === 'phase_timeout' ? 429 : 422);
         }
 
         if (!$user->is_active) {
             Audit::log('auth.login_blocked', null, ['reason' => 'inactive'], $user);
 
+            // Nonaktif permanen otomatis (brute force) memakai pesan kuota; nonaktif manual memakai pesan biasa.
+            if ($user->lock_reason === LoginLockout::LOCK_REASON) {
+                return $this->quotaResponse(LoginLockout::deactivated(), 422);
+            }
+
             throw ValidationException::withMessages([
                 'nip' => 'Akun Anda dinonaktifkan. Hubungi administrator.',
             ]);
         }
+
+        LoginLockout::clear($nip, $ip);
 
         Maintenance::activateIfDue();
 
@@ -74,6 +89,26 @@ class AuthController extends Controller
             'expires_at' => $expiresAt->toIso8601String(),
             'user'       => self::payload($user),
         ]);
+    }
+
+    /**
+     * Respons gagal login. `errors.nip` tetap ada agar klien lama tetap berfungsi;
+     * field kuota (remaining_attempts, current_phase, retry_after, lock_type, ...) ditambahkan di level atas.
+     */
+    private function quotaResponse(array $quota, int $status)
+    {
+        $body = [
+            'message' => $quota['message'],
+            'errors'  => ['nip' => [$quota['message']]],
+            ...collect($quota)->except('message')->all(),
+        ];
+
+        $response = response()->json($body, $status);
+        if (!empty($quota['retry_after'])) {
+            $response->headers->set('Retry-After', (string) $quota['retry_after']);
+        }
+
+        return $response;
     }
 
     public function me(Request $request)

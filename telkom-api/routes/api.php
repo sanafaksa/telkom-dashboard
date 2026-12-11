@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Route;
  */
 
 // ===== Auth (NIP + password) =====
-Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('auth/login', [AuthController::class, 'login']);
 
 // Aduan lupa kata sandi dari halaman login (publik, dibatasi throttle)
 Route::post('auth/help-request', [\App\Http\Controllers\HelpRequestController::class, 'store'])->middleware('throttle:5,1');
