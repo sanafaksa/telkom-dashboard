@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\LoginLockout;
 use App\Support\Rbac;
 use App\Support\Settings;
 use Illuminate\Http\Request;
@@ -155,7 +156,16 @@ class UserController extends Controller
             }
         });
 
-        Audit::log($active ? 'user.activated' : 'user.deactivated', $user, ['nip' => $user->nip]);
+        // Aktivasi ulang: bersihkan state lockout (fase & counter) dan catatan penguncian.
+        if ($active) {
+            LoginLockout::resetForReactivation($user);
+        }
+
+        Audit::log($active ? 'user.activated' : 'user.deactivated', $user, [
+            'nip'     => $user->nip,
+            'ip'      => $request->ip(),
+            'at'      => now()->toIso8601String(),
+        ]);
 
         return response()->json(self::present($user, $actor));
     }

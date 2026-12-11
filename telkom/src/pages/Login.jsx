@@ -12,7 +12,10 @@ import {
   Loader2,
   KeyRound,
   Moon,
-  User
+  User,
+  Clock,
+  Ban,
+  ShieldAlert
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { login } from '../features/auth/auth';
@@ -35,6 +38,53 @@ function VerifiedBadge({ size = 16, className = '' }) {
   );
 }
 
+/** Format detik ke MM:SS. */
+function formatCountdown(totalSeconds) {
+  const s = Math.max(0, totalSeconds);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Badge sisa percobaan. Role biasa melihat part/fase dan total kuota (11);
+ * Admin/Support/Super Admin (total_max = null) hanya melihat sisa per burst.
+ * Merah untuk part 2 atau sisa 1 percobaan; kuning selain itu.
+ */
+function QuotaNotice({ quota }) {
+  const isPart2 = quota.part === 2;
+  const danger = isPart2 || quota.remaining_attempts <= 1;
+  const tone = danger ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-amber-200 bg-amber-50 text-amber-800';
+  const barTone = danger ? 'bg-rose-500' : 'bg-amber-500';
+  const used = quota.max_attempts - quota.remaining_attempts;
+  const hasTotal = quota.total_max !== null && quota.total_max !== undefined;
+
+  return (
+    <div role="status" className={`mb-5 p-3.5 rounded-2xl border text-xs ${tone} animate-[fadeIn_0.2s_ease-out]`}>
+      <div className="flex items-center gap-2.5 font-semibold">
+        <ShieldAlert size={16} className="shrink-0" />
+        <span>
+          Sisa percobaan: {quota.remaining_attempts} dari {quota.max_attempts}
+          {quota.part ? ` (Part ${quota.part} · Fase ${quota.current_phase}/${quota.max_phase})` : ''}
+        </span>
+      </div>
+      <div className="mt-2.5 flex gap-1.5" aria-hidden="true">
+        {Array.from({ length: quota.max_attempts }, (_, i) => (
+          <span key={i} className={`h-1.5 flex-1 rounded-full ${i < used ? barTone : 'bg-slate-200'}`} />
+        ))}
+      </div>
+      {hasTotal && (
+        <p className="mt-2 font-medium">
+          Total kuota login tersisa: {quota.total_remaining} dari {quota.total_max}.
+        </p>
+      )}
+      {isPart2 && (
+        <p className="mt-1 font-medium">
+          Peringatan: jika gagal lagi, akun akan dinonaktifkan permanen dan harus dibuka oleh Admin atau Support IT.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function Login() {
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -43,6 +93,17 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [authStatus, setAuthStatus] = useState('idle'); // 'idle' | 'verifying' | 'granted' | 'opening_up'
   const [error, setError] = useState('');
+  const [quota, setQuota] = useState(null);            // data kuota dari backend (remaining_attempts, current_phase, ...)
+  const [lockMessage, setLockMessage] = useState('');  // pesan untuk timeout fase / limit IP
+  const [lockSeconds, setLockSeconds] = useState(0);   // sisa countdown timeout (detik)
+  const isTimedOut = lockSeconds > 0;
+
+  // Hitung mundur timeout; tombol Masuk aktif kembali otomatis saat mencapai 00:00.
+  useEffect(() => {
+    if (!isTimedOut) return undefined;
+    const id = setInterval(() => setLockSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(id);
+  }, [isTimedOut]);
   const [forgotModal, setForgotModal] = useState(false);
   useBodyScrollLock(forgotModal);
 
@@ -149,9 +210,11 @@ export default function Login() {
       );
       return;
     }
+    if (isLocked) return;
 
 
     setError('');
+    setLockMessage('');
     setAuthStatus('verifying');
 
     try {
@@ -160,7 +223,19 @@ export default function Login() {
     } catch (err) {
       setAuthStatus('idle');
       resetTurnstile(); // token Turnstile hanya bisa dipakai sekali
-      if (err?.status === 422) {
+      const data = err?.data;
+      if (data && data.current_phase !== undefined) {
+        // Respons kuota dari backend (gagal login, timeout fase, limit IP, atau akun nonaktif).
+        setQuota(data);
+        const isWait = data.lock_type === 'phase_timeout' || data.lock_type === 'ip_limit';
+        if (isWait) {
+          setLockMessage(data.message);
+          setLockSeconds(data.retry_after ?? 0);
+          setError('');
+        } else {
+          setError(data.account_locked ? '' : data.message);
+        }
+      } else if (err?.status === 422) {
         setError(err.data?.errors?.nip?.[0] ?? Object.values(err.data?.errors ?? {})[0]?.[0] ?? err.message);
       } else if (err?.status === 429) {
         setError('Terlalu banyak percobaan login. Coba lagi dalam 1 menit.');
@@ -176,6 +251,8 @@ export default function Login() {
   const isTransitioning = authStatus === 'opening_up';
   const isVerifying = authStatus === 'verifying';
   const isGranted = authStatus === 'granted' || authStatus === 'opening_up';
+  const accountLocked = !!quota?.account_locked;
+  const isLocked = isTimedOut || accountLocked;
 
   return (
     <div className="relative min-h-screen lg:h-screen w-full overflow-hidden bg-[#F6F8FC] font-sans selection:bg-blue-500/25">
@@ -420,6 +497,37 @@ export default function Login() {
                 </div>
               )}
 
+              {/* Banner akun dinonaktifkan otomatis (fase 3) */}
+              {accountLocked && (
+                <div role="alert" className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-800 text-xs flex items-start gap-2.5 animate-[fadeIn_0.2s_ease-out]">
+                  <Ban size={16} className="shrink-0 mt-0.5 text-rose-600" />
+                  <div className="flex-1">
+                    <p className="font-bold">Akun Anda telah dinonaktifkan</p>
+                    <p className="mt-0.5 font-medium">
+                      Akun dinonaktifkan karena melebihi batas percobaan login. Hubungi Admin atau Support IT untuk aktivasi ulang.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Countdown timeout fase / limit IP */}
+              {isTimedOut && !accountLocked && (
+                <div role="alert" className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5 animate-[fadeIn_0.2s_ease-out]">
+                  <Clock size={16} className="shrink-0 mt-0.5 text-rose-500" />
+                  <div className="flex-1 font-medium">
+                    <p>{lockMessage}</p>
+                    <p className="mt-1">
+                      Coba lagi dalam <span className="font-mono font-bold tabular-nums">{formatCountdown(lockSeconds)}</span>
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Sisa percobaan (setelah gagal, saat tidak sedang timeout) */}
+              {quota && !accountLocked && !isTimedOut && (
+                <QuotaNotice quota={quota} />
+              )}
+
               {/* Main Form */}
               <form onSubmit={handleSubmit} className="space-y-3">
                 {/* Email / NIK */}
@@ -494,7 +602,7 @@ export default function Login() {
                 {/* Submit Button with Dynamic States */}
                 <button
                   type="submit"
-                  disabled={isVerifying || isGranted}
+                  disabled={isVerifying || isGranted || isLocked}
                   className={`w-full mt-2 py-3 px-5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-lg shadow-slate-900/10 active:scale-[0.99] select-none ${
                     isGranted
                       ? 'bg-emerald-600 text-white shadow-emerald-600/30'

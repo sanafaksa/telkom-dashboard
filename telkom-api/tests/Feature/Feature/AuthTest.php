@@ -104,9 +104,15 @@ class AuthTest extends TestCase
         $this->fakeTurnstile();
         $this->makeUser();
 
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 2; $i++) {
             $this->login(['password' => 'salah'])->assertStatus(422);
         }
+
+        // Kegagalan ke-3 memicu cooldown 5 menit (burst part 1 fase 1), dan percobaan berikutnya ditolak 429.
+        $this->login(['password' => 'salah'])
+            ->assertStatus(429)
+            ->assertJsonPath('lock_type', 'phase_timeout')
+            ->assertJsonPath('retry_after', 300);
 
         $this->login(['password' => 'salah'])->assertStatus(429);
     }

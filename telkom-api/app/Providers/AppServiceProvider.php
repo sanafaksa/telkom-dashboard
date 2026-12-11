@@ -19,16 +19,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Login: dibatasi per NIP+IP (jumlahnya diatur Super Admin) dan per IP.
-        RateLimiter::for('login', function (Request $request) {
-            $max = max(3, (int) Settings::get('login_max_attempts'));
-            $nip = strtolower(trim((string) $request->input('nip')));
-
-            return [
-                Limit::perMinute($max)->by('login:' . $nip . '|' . $request->ip()),
-                Limit::perMinute($max * 4)->by('login-ip:' . $request->ip()),
-            ];
-        });
+        // Login: batas per IP dan per NIP ditangani App\Support\LoginLockout (respons 429 berformat kuota).
 
         // Idle timeout untuk semua role (termasuk Super Admin dan Admin): token berakhir bila tidak dipakai
         // selama session_idle_minutes (Authentication Settings). Setiap request valid memperpanjang expires_at.
